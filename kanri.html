@@ -113,7 +113,7 @@
         import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
         import { getFirestore, collection, getDocs, getDoc, addDoc, onSnapshot, updateDoc, deleteDoc, doc, setDoc, query, where, Timestamp, orderBy } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
         import { getStorage, ref, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js';
-        import { getAuth, signInAnonymously } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
+        import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
 
         const firebaseConfig = {
             apiKey: "AIzaSyBoSdfEkez-b3P0BUHtowxCrTw-yEBdHSg",
@@ -134,8 +134,16 @@
         // ログイン画面の店舗検索（Firestore読み取り）が未認証のまま実行されて
         // 「Missing or insufficient permissions」エラーになっていた。
         try {
-            await signInAnonymously(auth);
-            console.log('✅ Firebase匿名ログイン成功');
+            // 🆕 フェーズA: 保存済みのログイン（スタッフのログイン等）があれば、それを使う。誰もいない時だけ匿名ログイン（従来どおり）。
+            await new Promise((resolve) => {
+                const unsubInit = onAuthStateChanged(auth, (user) => { unsubInit(); resolve(user); });
+            });
+            if (!auth.currentUser) {
+                await signInAnonymously(auth);
+                console.log('✅ Firebase匿名ログイン成功');
+            } else {
+                console.log('✅ 保存済みのログインを使用');
+            }
         } catch (authError) {
             console.error('❌ Firebase匿名ログイン失敗:', authError);
         }
@@ -1038,8 +1046,11 @@ const AdminSystem = () => {
         try {
             // Firebase匿名ログイン（画像アップロード時のみ）
             try {
-                await signInAnonymously(window.auth);
-                console.log('✅ Firebase匿名ログイン成功');
+                // 🆕 フェーズA: すでにログイン済み（スタッフのログイン等）なら、匿名ログインで上書きしない
+                if (!window.auth.currentUser) {
+                    await signInAnonymously(window.auth);
+                    console.log('✅ Firebase匿名ログイン成功');
+                }
             }
             catch (authError) {
                 console.log('匿名ログインスキップ（既にログイン済みの可能性）:', authError.code);
